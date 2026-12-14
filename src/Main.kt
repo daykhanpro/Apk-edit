@@ -196,7 +196,7 @@ fun Editor(toggleTheme: () -> Unit) {
                     Row {
                         TextButton(onClick = { export.launch(name.substringAfterLast('/')) }, enabled = !deleted) { Text("Skaçat") }
                         TextButton(onClick = { replace.launch(arrayOf("*/*")) }) { Text("Çalyş") }
-                        TextButton(onClick = { if (deleted) mods.remove(name) else mods[name] = null }) {
+                        TextButton(onClick = { if (deleted) mods.remove(name) else mods.put(name, null); Unit }) {
                             Text(if (deleted) "Dikelt" else "Poz")
                         }
                     }
