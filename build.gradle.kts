@@ -13,7 +13,7 @@ val manifest = gen.resolve("AndroidManifest.xml").apply {
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>""")
 }
-val rules = gen.resolve("rules.pro").apply {
+val keepRules = gen.resolve("rules.pro").apply {
     writeText("-keep class com.android.apksig.** { *; }\n-keepattributes *Annotation*,Signature,InnerClasses\n-dontwarn com.android.apksig.**\n-dontwarn javax.naming.**\n")
 }
 
@@ -33,7 +33,7 @@ android {
     buildTypes {
         release {
             isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), rules)
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), keepRules)
             signingConfig = signingConfigs.getByName("debug")
         }
     }
