@@ -1,217 +1,195 @@
 package com.beehepbe.apkeditor
 
-import android.graphics.BitmapFactory
-import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Bundle
-import android.provider.OpenableColumns
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
-import java.util.zip.ZipFile
+import androidx.core.view.WindowCompat
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val prefs = getSharedPreferences("settings", MODE_PRIVATE)
         setContent {
-            var dark by remember { mutableStateOf(false) }
-            val colors = if (dark) darkColorScheme(primary = Color(0xFF6FD6C4))
-            else lightColorScheme(primary = Color(0xFF006B5E), background = Color.White, surface = Color.White)
-            SideEffect {
-                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                    .isAppearanceLightStatusBars = !dark
+            var mode by remember { mutableIntStateOf(prefs.getInt("theme", 0)) }
+            val dark = when (mode) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
             }
-            MaterialTheme(colorScheme = colors) {
-                Surface(Modifier.fillMaxSize()) { Editor { dark = !dark } }
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, window.decorView)
+                controller.isAppearanceLightStatusBars = !dark
+                controller.isAppearanceLightNavigationBars = !dark
+            }
+            ProTheme(dark) {
+                App(mode) {
+                    mode = it
+                    prefs.edit().putInt("theme", it).apply()
+                }
             }
         }
     }
 }
 
-private val textTypes = setOf("html", "htm", "js", "css", "json", "txt", "xml", "md", "properties", "svg", "csv")
-private val imageTypes = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
-private val audioTypes = setOf("mp3", "ogg", "wav", "m4a", "aac", "flac")
+private class NavTab(val label: String, val icon: ImageVector)
+
+private val tabs = listOf(
+    NavTab("Baş sahypa", Icons.Rounded.Home),
+    NavTab("Faýllar", Icons.Rounded.Folder),
+    NavTab("Üýtgeşme", Icons.Rounded.Edit),
+    NavTab("Sazlama", Icons.Rounded.Settings)
+)
 
 @Composable
-fun Editor(toggleTheme: () -> Unit) {
+fun App(themeMode: Int, setTheme: (Int) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val source = remember { File(context.cacheDir, "source.apk") }
-    var names by remember { mutableStateOf(listOf<String>()) }
-    val mods = remember { mutableStateMapOf<String, File?>() }
-    var folder by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
+    val s = remember { Session(context, scope) }
 
-    fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_LONG).show()
-    fun task(done: String? = null, work: () -> Unit) = scope.launch {
-        busy = true
-        try {
-            withContext(Dispatchers.IO) { work() }
-            done?.let { toast(it) }
-        } catch (e: Exception) {
-            toast("Ýalňyşlyk: ${e.message}")
-        }
-        busy = false
-    }
-    fun open(name: String): java.io.InputStream {
-        mods[name]?.let { return it.inputStream() }
-        val zip = ZipFile(source)
-        val stream = zip.getInputStream(zip.getEntry(name))
-        return object : java.io.FilterInputStream(stream) {
-            override fun close() { super.close(); zip.close() }
-        }
-    }
-    fun copyTo(uri: Uri, name: String) = context.contentResolver.openOutputStream(uri, "wt")!!.use { out ->
-        open(name).use { it.copyTo(out) }
-    }
+    var tab by remember { mutableIntStateOf(0) }
+    var folder by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var pendingAdd by remember { mutableStateOf<Uri?>(null) }
+    var addPath by remember { mutableStateOf("") }
 
     val pickApk = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) task {
-            names = emptyList(); mods.clear(); folder = ""; query = ""
-            context.contentResolver.openInputStream(uri)!!.use { i -> source.outputStream().use { i.copyTo(it) } }
-            names = ZipFile(source).use { z -> z.entries().toList().filter { !it.isDirectory }.map { it.name } }
-        }
-    }
-    val export = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
-        val name = selected
-        if (uri != null && name != null) task("Telefona ýazdyryldy") { copyTo(uri, name) }
-    }
-    val replace = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        val name = selected
-        if (uri != null && name != null) task("Faýl çalşyldy") {
-            val file = File.createTempFile("mod", null, context.cacheDir)
-            context.contentResolver.openInputStream(uri)!!.use { i -> file.outputStream().use { i.copyTo(it) } }
-            mods[name] = file
+        if (uri != null) {
+            folder = ""
+            selected = null
+            s.load(uri)
         }
     }
     val saveApk = rememberLauncherForActivityResult(CreateDocument("application/vnd.android.package-archive")) { uri ->
-        if (uri != null) task("Täze APK taýýar") {
-            val work = File(context.cacheDir, "work.apk")
-            val result = File(context.cacheDir, "signed.apk")
-            buildApk(source, mods.toMap(), work, result)
-            context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> result.inputStream().use { it.copyTo(out) } }
-            work.delete(); result.delete()
+        if (uri != null) s.saveApk(uri)
+    }
+    val pickAdd = rememberLauncherForActivityResult(OpenDocument()) { uri ->
+        if (uri != null) {
+            pendingAdd = uri
+            addPath = folder + (s.displayName(uri) ?: "file")
         }
     }
 
-    BackHandler(folder.isNotEmpty()) { folder = folder.dropLast(1).substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" } }
+    fun openPicker() = pickApk.launch(arrayOf("*/*"))
+    fun save() {
+        val base = (s.info?.label ?: "app").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        saveApk.launch("${base}_edited.apk")
+    }
 
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Apk editor", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = toggleTheme) { Text("Tema") }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { pickApk.launch(arrayOf("*/*")) }, enabled = !busy) { Text("APK aç") }
-            OutlinedButton(onClick = { saveApk.launch("edited.apk") }, enabled = !busy && names.isNotEmpty()) { Text("APK ýazdyr") }
-        }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
-        if (names.isEmpty()) {
-            Text("Faýllaryny görmek üçin APK saýlaň.", Modifier.padding(top = 24.dp))
-            return@Column
-        }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), label = { Text("Gözleg (mysal: .png, index)") }, singleLine = true)
-        Text("/$folder", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.labelLarge)
+    BackHandler(enabled = selected == null && (tab != 0 || folder.isNotEmpty())) {
+        if (tab == 1 && folder.isNotEmpty()) {
+            folder = folder.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+        } else tab = 0
+    }
 
-        val rows = remember(names, folder, query) {
-            if (query.isNotBlank()) names.filter { it.contains(query, true) }
-            else names.filter { it.startsWith(folder) }
-                .map { val rest = it.removePrefix(folder); if ('/' in rest) folder + rest.substringBefore('/') + "/" else it }
-                .distinct()
-                .sortedWith(compareBy<String> { !it.endsWith("/") }.thenBy { it })
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(rows, key = { it }) { name ->
-                val isFolder = name.endsWith("/")
-                ElevatedCard(Modifier.fillMaxWidth().clickable(enabled = !busy) { if (isFolder) folder = name else selected = name }) {
-                    val label = if (query.isNotBlank()) name else name.removePrefix(folder)
-                    val mark = if (name !in mods) "" else if (mods[name] == null) "  (pozuldy)" else "  (üýtgedildi)"
-                    Text((if (isFolder) "📁 " else "📄 ") + label + mark, Modifier.padding(14.dp))
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            bottomBar = {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    tabs.forEachIndexed { i, t ->
+                        NavigationBarItem(
+                            selected = tab == i,
+                            onClick = { tab = i },
+                            icon = {
+                                if (i == 2 && s.changes.isNotEmpty()) {
+                                    BadgedBox(badge = { Badge { Text("${s.changes.size}") } }) { Icon(t.icon, t.label) }
+                                } else Icon(t.icon, t.label)
+                            },
+                            label = { Text(t.label) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            Box(Modifier.padding(padding).fillMaxSize()) {
+                when (tab) {
+                    0 -> HomeScreen(s, onOpen = { openPicker() }, onSave = { save() }, onClose = {
+                        s.closeApk(); folder = ""; selected = null
+                    })
+                    1 -> FilesScreen(
+                        s, folder, setFolder = { folder = it },
+                        onOpenFile = { selected = it },
+                        onAdd = { pickAdd.launch(arrayOf("*/*")) },
+                        onPick = { openPicker() }
+                    )
+                    2 -> ChangesScreen(s, onOpenFile = { selected = it }, onSave = { save() }, onPick = { openPicker() })
+                    else -> SettingsScreen(themeMode, setTheme)
                 }
             }
         }
+
+        selected?.let { name ->
+            FileViewer(s, name, onRenamed = { selected = it }, onClose = { selected = null })
+        }
+
+        if (s.busy) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
+                contentAlignment = Alignment.Center
+            ) { CircularProgressIndicator() }
+        }
     }
 
-    selected?.let { name ->
-        val type = name.substringAfterLast('.', "").lowercase()
-        val deleted = name in mods && mods[name] == null
-        val version = mods[name]
-        val bytes = remember(name, version, deleted) {
-            if (deleted || type !in textTypes + imageTypes) null
-            else {
-                val size = version?.length() ?: ZipFile(source).use { it.getEntry(name).size }
-                if (size < 3_000_000) open(name).use { it.readBytes() } else null
-            }
-        }
-        val original = remember(bytes) {
-            if (bytes != null && type in textTypes && bytes.size < 200_000 && 0.toByte() !in bytes) bytes.decodeToString() else null
-        }
-        var text by remember(original) { mutableStateOf(original ?: "") }
-        val player = remember { MediaPlayer() }
-        DisposableEffect(Unit) { onDispose { player.release() } }
-
+    pendingAdd?.let { uri ->
         AlertDialog(
-            onDismissRequest = { selected = null },
-            title = { Text(name.substringAfterLast('/'), style = MaterialTheme.typography.titleMedium) },
+            onDismissRequest = { pendingAdd = null },
+            title = { Text("APK-nyň içindäki ýol") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val bitmap = remember(bytes) {
-                        if (bytes != null && type in imageTypes) BitmapFactory.decodeByteArray(bytes, 0, bytes.size) else null
-                    }
-                    when {
-                        bitmap != null -> Image(bitmap.asImageBitmap(), name, Modifier.fillMaxWidth().heightIn(max = 260.dp))
-                        original != null -> OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().height(260.dp))
-                        type in audioTypes && !deleted -> Button(onClick = {
-                            task {
-                                val temp = File(context.cacheDir, "play.$type")
-                                open(name).use { i -> temp.outputStream().use { i.copyTo(it) } }
-                                player.reset(); player.setDataSource(temp.path); player.prepare(); player.start()
-                            }
-                        }) { Text("Diňle") }
-                        else -> Text("Bu faýly görkezip bolmaýar, ýöne ýazdyryp ýa-da çalşyp bolýar.")
-                    }
-                    Row {
-                        TextButton(onClick = { export.launch(name.substringAfterLast('/')) }, enabled = !deleted) { Text("Skaçat") }
-                        TextButton(onClick = { replace.launch(arrayOf("*/*")) }) { Text("Çalyş") }
-                        TextButton(onClick = { if (deleted) mods.remove(name) else mods.put(name, null); Unit }) {
-                            Text(if (deleted) "Dikelt" else "Poz")
-                        }
-                    }
-                    if (name in mods) TextButton(onClick = { mods.remove(name) }) { Text("Asyl ýagdaýyna gaýtar") }
+                Column {
+                    OutlinedTextField(addPath, { addPath = it }, Modifier.fillMaxWidth(), label = { Text("Mysal: assets/logo.png") })
                 }
             },
-            confirmButton = {
-                if (original != null) TextButton(onClick = {
-                    val file = File.createTempFile("mod", null, context.cacheDir)
-                    file.writeText(text)
-                    mods[name] = file
-                    selected = null
-                }) { Text("Sakla") }
-            },
-            dismissButton = { TextButton(onClick = { selected = null }) { Text("Ýap") } }
+            confirmButton = { TextButton(onClick = { s.addFile(addPath, uri); pendingAdd = null }) { Text("Goş") } },
+            dismissButton = { TextButton(onClick = { pendingAdd = null }) { Text("Ýap") } }
         )
     }
 }
