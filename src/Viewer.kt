@@ -80,13 +80,13 @@ sealed interface Content {
     data object Loading : Content
     data object Deleted : Content
     data object Audio : Content
-    data class Text(val value: String) : Content
+    data class Text(val value: String, val latin1: Boolean = false) : Content
     data class Xml(val value: String) : Content
     data class Hex(val value: String, val note: String?) : Content
     class Img(val bitmap: Bitmap, val w: Int, val h: Int) : Content
 }
 
-private const val TEXT_LIMIT = 500_000
+private const val TEXT_LIMIT = 4_000_000
 
 private fun hexOf(bytes: ByteArray) = Content.Hex(
     hexDump(bytes.copyOf(minOf(bytes.size, 4096))),
@@ -118,7 +118,7 @@ suspend fun loadContent(s: Session, name: String, size: Long): Content = withCon
             }
             size > TEXT_LIMIT -> {
                 val head = s.open(name).use { it.readUpTo(4096) }
-                Content.Hex(hexDump(head), "Uly faýl: diňe ilkinji 4 KB görkezilýär")
+                Content.Hex(hexDump(head), "Juda uly faýl (4 MB-dan köp): diňe ilkinji 4 KB görkezilýär")
             }
             else -> {
                 val bytes = s.open(name).use { it.readUpTo(TEXT_LIMIT) }
@@ -126,7 +126,7 @@ suspend fun loadContent(s: Session, name: String, size: Long): Content = withCon
                 val noNul = (0 until n).none { bytes[it] == 0.toByte() }
                 when {
                     isBinaryXml(bytes) -> try { Content.Xml(decodeAxml(bytes)) } catch (e: Exception) { hexOf(bytes) }
-                    noNul -> decodeStrict(bytes)?.let { Content.Text(it) } ?: hexOf(bytes)
+                    noNul -> decodeStrict(bytes)?.let { Content.Text(it) } ?: Content.Text(String(bytes, Charsets.ISO_8859_1), true)
                     else -> hexOf(bytes)
                 }
             }
@@ -197,9 +197,6 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     var confirmDiscard by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember(name) { mutableStateOf(name) }
-    var showFind by remember { mutableStateOf(false) }
-    var find by remember { mutableStateOf("") }
-    var replaceWith by remember { mutableStateOf("") }
 
     val export = rememberLauncherForActivityResult(CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) s.export(uri, name)
@@ -234,8 +231,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                     )
                 }
                 if (content is Content.Text) {
-                    IconButton(onClick = { showFind = !showFind }) { Icon(Icons.Rounded.FindReplace, "Gözle we çalyş") }
-                    Button(onClick = { s.saveText(name, text) }, enabled = dirty) { Text("Sakla") }
+                    Button(onClick = { s.saveText(name, text, if ((content as? Content.Text)?.latin1 == true) Charsets.ISO_8859_1 else Charsets.UTF_8) }, enabled = dirty) { Text("Sakla") }
                     Box(Modifier.size(6.dp))
                 }
             }
@@ -250,25 +246,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    is Content.Text -> Column(Modifier.fillMaxSize()) {
-                        if (showFind) {
-                            val count = if (find.isEmpty()) 0 else text.split(find).size - 1
-                            Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedTextField(find, { find = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Gözle") }, supportingText = { if (find.isNotEmpty()) Text("$count tapyldy") })
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    OutlinedTextField(replaceWith, { replaceWith = it }, Modifier.weight(1f), singleLine = true, label = { Text("Çalyş") })
-                                    OutlinedButton(onClick = { text = text.replace(find, replaceWith) }, enabled = find.isNotEmpty() && count > 0) { Text("Hemmesini") }
-                                }
-                            }
-                        }
-                        OutlinedTextField(
-                            value = text,
-                            onValueChange = { text = it },
-                            modifier = Modifier.weight(1f).fillMaxWidth().padding(8.dp),
-                            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 18.sp),
-                            shape = MaterialTheme.shapes.medium
-                        )
-                    }
+                    is Content.Text -> CodeEditor(c.value, if (c.latin1) "Latin-1" else "UTF-8", onChange = { text = it }, modifier = Modifier.fillMaxSize())
                     is Content.Xml -> CodeViewer(c.value, "Binary XML okalýan görnüşe öwrüldi • diňe okamak")
                     is Content.Hex -> CodeViewer(c.value.ifEmpty { "—" }, (c.note ?: "Binary faýl") + " • diňe okamak")
                     is Content.Img -> Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
