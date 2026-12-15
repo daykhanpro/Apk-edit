@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import com.android.apksig.ApkSigner
 import java.io.File
 import java.io.FilterOutputStream
+import java.io.InputStream
 import java.io.OutputStream
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -24,24 +25,19 @@ private class Counter(out: OutputStream) : FilterOutputStream(out) {
 
 private val oldSignature = Regex("META-INF/([^/]+\\.(SF|RSA|DSA|EC)|MANIFEST\\.MF)")
 
-/** mods: faýl = çalşyldy, null = pozuldy */
+/** mods: faýl = çalşyldy ýa-da goşuldy, null = pozuldy */
 fun buildApk(source: File, mods: Map<String, File?>, work: File, result: File) {
     val counter = Counter(work.outputStream().buffered())
     ZipFile(source).use { zip ->
         ZipOutputStream(counter).use { out ->
-            val done = HashSet<String>()
-            for (old in zip.entries()) {
-                val name = old.name
-                if (!done.add(name) || oldSignature.matches(name)) continue
-                if (name in mods && mods[name] == null) continue
-                val file = mods[name]
+            fun put(name: String, stored: Boolean, size: Long, crcValue: Long, open: () -> InputStream) {
                 val entry = ZipEntry(name)
-                if (old.method == ZipEntry.STORED) {
+                if (stored) {
                     // resources.arsc we .so faýllary deňlenen (aligned) bolmaly
                     entry.method = ZipEntry.STORED
-                    entry.size = file?.length() ?: old.size
-                    entry.compressedSize = entry.size
-                    entry.crc = file?.let { crc(it) } ?: old.crc
+                    entry.size = size
+                    entry.compressedSize = size
+                    entry.crc = crcValue
                     val align = if (name.endsWith(".so")) 16384 else 4
                     val start = counter.count + 30 + name.toByteArray().size + 6
                     val pad = ((align - start % align) % align).toInt()
@@ -52,8 +48,28 @@ fun buildApk(source: File, mods: Map<String, File?>, work: File, result: File) {
                     entry.extra = extra
                 }
                 out.putNextEntry(entry)
-                (file?.inputStream() ?: zip.getInputStream(old)).use { it.copyTo(out) }
+                open().use { it.copyTo(out) }
                 out.closeEntry()
+            }
+
+            val done = HashSet<String>()
+            for (old in zip.entries()) {
+                val name = old.name
+                if (!done.add(name) || oldSignature.matches(name)) continue
+                if (name in mods && mods[name] == null) continue
+                val file = mods[name]
+                put(
+                    name,
+                    old.method == ZipEntry.STORED,
+                    file?.length() ?: old.size,
+                    file?.let { crc(it) } ?: old.crc
+                ) { file?.inputStream() ?: zip.getInputStream(old) }
+            }
+            // Täze goşulan faýllar
+            for ((name, file) in mods) {
+                if (file == null || name in done || oldSignature.matches(name)) continue
+                val stored = name.endsWith(".so") || name == "resources.arsc"
+                put(name, stored, file.length(), if (stored) crc(file) else 0L) { file.inputStream() }
             }
         }
     }
