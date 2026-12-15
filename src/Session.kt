@@ -180,9 +180,9 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
 
     // ---------- Faýl amallary ----------
 
-    fun saveText(name: String, text: String) {
+    fun saveText(name: String, text: String, charset: java.nio.charset.Charset = Charsets.UTF_8) {
         val f = temp()
-        f.writeText(text)
+        f.writeBytes(text.toByteArray(charset))
         setMod(name, f)
         toast("Saklandy")
     }
