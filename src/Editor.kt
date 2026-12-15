@@ -283,7 +283,6 @@ fun CodeEditor(initial: String, encoding: String, onChange: (String) -> Unit, mo
                     textStyle = style,
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                     visualTransformation = transformation,
-                    softWrap = false,
                     onTextLayout = { layout = it }
                 )
             }
