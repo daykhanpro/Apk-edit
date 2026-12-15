@@ -8,8 +8,8 @@ plugins {
 val gen = layout.buildDirectory.dir("gen").get().asFile.apply { mkdirs() }
 val manifest = gen.resolve("AndroidManifest.xml").apply {
     writeText("""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-<application android:label="Apk editor" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-<activity android:name="com.beehepbe.apkeditor.MainActivity" android:exported="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
+<application android:label="APK Editor Pro" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+<activity android:name="com.beehepbe.apkeditor.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>""")
 }
@@ -24,8 +24,8 @@ android {
         applicationId = "com.beehepbe.apkeditor"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
         ndk { abiFilters += "arm64-v8a" }
     }
     sourceSets["main"].manifest.srcFile(manifest)
@@ -48,6 +48,7 @@ kotlin { jvmToolchain(17) }
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2025.10.00"))
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("com.android.tools.build:apksig:8.13.0")
