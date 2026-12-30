@@ -82,8 +82,7 @@ private class NavTab(val label: String, val icon: ImageVector)
 private val tabs = listOf(
     NavTab("Baş sahypa", Icons.Rounded.Home),
     NavTab("Faýllar", Icons.Rounded.Folder),
-    NavTab("Üýtgeşme", Icons.Rounded.Edit),
-    NavTab("Sazlama", Icons.Rounded.Settings)
+    NavTab("Üýtgeşme", Icons.Rounded.Edit)
 )
 
 @Composable
@@ -165,7 +164,7 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
-                    0 -> HomeScreen(s, onTool = { p ->
+                    0 -> HomeScreen(s, themeMode = themeMode, setTheme = setTheme, onTool = { p ->
                         if (p.endsWith("/")) { folder = p; tab = 1 }
                         else if (p.endsWith(".arsc")) strings = p
                         else if (p.endsWith(".dex")) smali = p
@@ -179,8 +178,7 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
                         onAdd = { pickAdd.launch(arrayOf("*/*")) },
                         onPick = { openPicker() }
                     )
-                    2 -> ChangesScreen(s, onOpenFile = { selected = it }, onSave = { save() }, onPick = { openPicker() })
-                    else -> SettingsScreen(themeMode, setTheme)
+                    else -> ChangesScreen(s, onOpenFile = { selected = it }, onSave = { save() }, onPick = { openPicker() })
                 }
             }
         }
