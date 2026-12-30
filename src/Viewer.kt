@@ -244,6 +244,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     var ask by remember { mutableStateOf<String?>(null) }
     var editStrings by remember { mutableStateOf(false) }
     var editSmali by remember { mutableStateOf(false) }
+    var patch by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember(name) { mutableStateOf(name) }
@@ -282,6 +283,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                 }
                 if (content is Content.Xml || name.endsWith(".arsc")) Button(onClick = { editStrings = true }, enabled = !deleted) { Text("Tekstler") }
                 if (name.endsWith(".dex")) Button(onClick = { editSmali = true }, enabled = !deleted) { Text("Smali") }
+                if (content is Content.Hex) TextButton(onClick = { patch = true }) { Text("Bayt") }
                 if (content is Content.Text) {
                     Button(onClick = { save() }, enabled = dirty) { Text("Sakla") }
                     Box(Modifier.size(6.dp))
@@ -312,6 +314,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                         }) {
                             Image(c.bitmap.asImageBitmap(), name, Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = move.x, translationY = move.y), contentScale = ContentScale.Fit)
                         }
+                        ImageTools(s, name)
                         Text("${c.w} × ${c.h}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Content.Audio -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -359,6 +362,8 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     if (editStrings) StringsScreen(s, name) { editStrings = false }
 
     if (editSmali) SmaliScreen(s, name) { editSmali = false }
+
+    if (patch) HexPatch(s, name) { patch = false }
 
     pending?.let { a ->
         Ask("Saklanmadyk tekst bar", "Dowam etmezden öň saklanar.", "Sakla we dowam et", { save(); pending = null; a() }) { pending = null }
