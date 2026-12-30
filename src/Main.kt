@@ -109,6 +109,11 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
         }
     }
 
+    var warnSave by remember { mutableStateOf(false) }
+    fun doSave() {
+        val base = (s.info?.label ?: "app").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        saveApk.launch("${base}_edited.apk")
+    }
     fun save() { if (s.fromInstalled) warnSave = true else doSave() }
     if (warnSave) Ask("Üns ber", "Täze APK-nyň goly başga. Gurmak üçin asyl programmany öçürmeli bolarsyň, onuň maglumatlary pozular.", "Ýazdyr", { warnSave = false; doSave() }) { warnSave = false }
     s.output?.let { uri ->
@@ -124,11 +129,6 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
     var guard by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun guarded(a: () -> Unit) { if (s.unsaved) guard = a else a() }
     fun openPicker() { picking = true }
-    var warnSave by remember { mutableStateOf(false) }
-    fun doSave() {
-        val base = (s.info?.label ?: "app").replace(Regex("[^A-Za-z0-9._-]"), "_")
-        saveApk.launch("${base}_edited.apk")
-    }
 
     BackHandler(enabled = selected == null && (tab != 0 || s.unsaved)) {
         if (tab == 1 && folder.isNotEmpty()) {
