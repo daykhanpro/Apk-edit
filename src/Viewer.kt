@@ -242,6 +242,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
     fun safe(a: () -> Unit) { if (dirty) pending = a else a() }
     var ask by remember { mutableStateOf<String?>(null) }
+    var editStrings by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember(name) { mutableStateOf(name) }
@@ -278,6 +279,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                if (content is Content.Xml || name.endsWith(".arsc")) Button(onClick = { editStrings = true }, enabled = !deleted) { Text("Tekstler") }
                 if (content is Content.Text) {
                     Button(onClick = { save() }, enabled = dirty) { Text("Sakla") }
                     Box(Modifier.size(6.dp))
@@ -341,7 +343,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
             }
 
             if (!WindowInsets.isImeVisible) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                ActionItem(Icons.Rounded.Download, "Çykar", !deleted) { safe { export.launch(name.substringAfterLast('/')) } }
+                ActionItem(Icons.Rounded.Download, "Telefona", !deleted) { safe { export.launch(name.substringAfterLast('/')) } }
                 ActionItem(Icons.Rounded.SwapHoriz, "Çalyş", !deleted) { safe { replace.launch(arrayOf("*/*")) } }
                 ActionItem(Icons.Rounded.DriveFileRenameOutline, "Ady", !deleted) { safe { renameText = name; showRename = true } }
                 if (row?.status == Status.MODIFIED || deleted) {
@@ -351,6 +353,8 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
             }
         }
     }
+
+    if (editStrings) StringsScreen(s, name) { editStrings = false }
 
     pending?.let { a ->
         Ask("Saklanmadyk tekst bar", "Dowam etmezden öň saklanar.", "Sakla we dowam et", { save(); pending = null; a() }) { pending = null }
