@@ -99,6 +99,7 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
     var addPath by remember { mutableStateOf("") }
 
     var strings by remember { mutableStateOf<String?>(null) }
+    var smali by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     val saveApk = rememberLauncherForActivityResult(CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) s.saveApk(uri)
@@ -167,6 +168,7 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
                     0 -> HomeScreen(s, onTool = { p ->
                         if (p.endsWith("/")) { folder = p; tab = 1 }
                         else if (p.endsWith(".arsc")) strings = p
+                        else if (p.endsWith(".dex")) smali = p
                         else selected = p
                     }, onOpen = { guarded { openPicker() } }, onSave = { save() }, onClose = {
                         guarded { s.closeApk(); folder = ""; selected = null }
@@ -188,6 +190,8 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
         }
 
         strings?.let { n -> StringsScreen(s, n) { strings = null } }
+
+        smali?.let { n -> SmaliScreen(s, n) { smali = null } }
 
         if (picking) {
             AppPicker(onPick = { path ->
