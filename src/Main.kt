@@ -98,33 +98,47 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
     var pendingAdd by remember { mutableStateOf<Uri?>(null) }
     var addPath by remember { mutableStateOf("") }
 
-    val pickApk = rememberLauncherForActivityResult(OpenDocument()) { uri ->
-        if (uri != null) {
-            folder = ""
-            selected = null
-            s.load(uri)
-        }
-    }
+    var picking by remember { mutableStateOf(false) }
     val saveApk = rememberLauncherForActivityResult(CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) s.saveApk(uri)
     }
     val pickAdd = rememberLauncherForActivityResult(OpenDocument()) { uri ->
         if (uri != null) {
             pendingAdd = uri
-            addPath = folder + (s.displayName(uri) ?: "file")
+            addPath = (if (folder == "*apk/") "" else folder) + (s.displayName(uri) ?: "file")
         }
     }
 
-    fun openPicker() = pickApk.launch(arrayOf("*/*"))
-    fun save() {
+    fun save() { if (s.fromInstalled) warnSave = true else doSave() }
+    if (warnSave) Ask("Üns ber", "Täze APK-nyň goly başga. Gurmak üçin asyl programmany öçürmeli bolarsyň, onuň maglumatlary pozular.", "Ýazdyr", { warnSave = false; doSave() }) { warnSave = false }
+    s.output?.let { uri ->
+        Ask("Täze APK taýýar", "Häzir gurnamalymy? Öňki nusga gurlan bolsa, ilki ony öçür.", "Gurnamak", {
+            s.output = null
+            try {
+                context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW)
+                    .setDataAndType(uri, "application/vnd.android.package-archive")
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+            } catch (e: Exception) { s.toast("Gurnaýjy açylmady: ${e.message}") }
+        }) { s.output = null }
+    }
+    var guard by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun guarded(a: () -> Unit) { if (s.unsaved) guard = a else a() }
+    fun openPicker() { picking = true }
+    var warnSave by remember { mutableStateOf(false) }
+    fun doSave() {
         val base = (s.info?.label ?: "app").replace(Regex("[^A-Za-z0-9._-]"), "_")
         saveApk.launch("${base}_edited.apk")
     }
 
-    BackHandler(enabled = selected == null && (tab != 0 || folder.isNotEmpty())) {
+    BackHandler(enabled = selected == null && (tab != 0 || s.unsaved)) {
         if (tab == 1 && folder.isNotEmpty()) {
             folder = folder.trimEnd('/').substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
-        } else tab = 0
+        } else if (tab != 0) tab = 0
+        else guarded { (context as? android.app.Activity)?.finish() }
+    }
+
+    guard?.let { act ->
+        Ask("Üýtgeşmeler ýitiriler", "Täze APK ýazdyrmadyk bolsaň, üýtgeşmeler pozular.", "Dowam et", { guard = null; act() }) { guard = null }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -149,8 +163,8 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
-                    0 -> HomeScreen(s, onOpen = { openPicker() }, onSave = { save() }, onClose = {
-                        s.closeApk(); folder = ""; selected = null
+                    0 -> HomeScreen(s, onOpen = { guarded { openPicker() } }, onSave = { save() }, onClose = {
+                        guarded { s.closeApk(); folder = ""; selected = null }
                     })
                     1 -> FilesScreen(
                         s, folder, setFolder = { folder = it },
@@ -168,14 +182,27 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
             FileViewer(s, name, onRenamed = { selected = it }, onClose = { selected = null })
         }
 
+        if (picking) {
+            AppPicker(onPick = { path ->
+                picking = false; folder = ""; selected = null
+                s.load(Uri.fromFile(java.io.File(path)))
+            }, onClose = { picking = false })
+        }
+
         if (s.busy) {
+            BackHandler { }
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(Color(0x99000000))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { },
                 contentAlignment = Alignment.Center
-            ) { CircularProgressIndicator() }
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Text(s.busyText, color = Color.White)
+                }
+            }
         }
     }
 
@@ -186,6 +213,7 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
             text = {
                 Column {
                     OutlinedTextField(addPath, { addPath = it }, Modifier.fillMaxWidth(), label = { Text("Mysal: assets/logo.png") })
+                    if (s.rows.any { it.name == addPath.trim().trimStart('/') && it.status != Status.DELETED }) Text("Bu faýl bar, üstünden ýazylar!", color = MaterialTheme.colorScheme.error)
                 }
             },
             confirmButton = { TextButton(onClick = { s.addFile(addPath, uri); pendingAdd = null }) { Text("Goş") } },
