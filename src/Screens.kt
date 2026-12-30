@@ -197,7 +197,7 @@ fun KindIcon(name: String, size: Int = 42) {
 // ======================= Baş sahypa =======================
 
 @Composable
-fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -> Unit) {
+fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, onTool: (String) -> Unit) {
     val info = s.info
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -279,6 +279,22 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
                             }
                         }
                     }
+                }
+            }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Tekstler" to "resources.arsc", "Manifest" to "AndroidManifest.xml", "Suratlar (res)" to "res/", "Assets" to "assets/")
+                        .filter { t -> s.rows.any { it.name.startsWith(t.second) } }
+                        .chunked(2).forEach { pair ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                pair.forEach { (label, path) -> Panel(Modifier.weight(1f), onClick = { onTool(path) }) {
+                                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        KindIcon(path, 36)
+                                        Text(label, Modifier.padding(start = 10.dp), maxLines = 1)
+                                    }
+                                } }
+                            }
+                        }
                 }
             }
             item {
