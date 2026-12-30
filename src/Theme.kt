@@ -52,10 +52,10 @@ fun ProTheme(dark: Boolean, content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = if (dark) DarkColors else LightColors,
         shapes = Shapes(
-            small = RoundedCornerShape(10.dp),
-            medium = RoundedCornerShape(14.dp),
-            large = RoundedCornerShape(20.dp),
-            extraLarge = RoundedCornerShape(28.dp)
+            small = RoundedCornerShape(6.dp),
+            medium = RoundedCornerShape(8.dp),
+            large = RoundedCornerShape(10.dp),
+            extraLarge = RoundedCornerShape(12.dp)
         ),
         content = content
     )
