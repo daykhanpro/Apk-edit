@@ -54,6 +54,17 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
     /** faýl = çalşyldy/goşuldy, null = pozuldy */
     val mods = mutableStateMapOf<String, File?>()
 
+    var busyText by mutableStateOf("")
+        private set
+    private var savedMods by mutableStateOf(mapOf<String, File?>())
+    val unsaved: Boolean get() = mods.toMap() != savedMods
+    var output by mutableStateOf<Uri?>(null)
+    var fromInstalled = false
+    var query by mutableStateOf("")
+    var sort by mutableStateOf(0)
+    val scroll = HashMap<String, androidx.compose.foundation.lazy.LazyListState>()
+    private fun resetView() { savedMods = emptyMap(); output = null; query = ""; sort = 0; scroll.clear() }
+
     val loaded: Boolean get() = info != null
 
     val rows: List<FileRow> by derivedStateOf {
@@ -92,6 +103,7 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
                 toast("Ýalňyşlyk: ${e.message}")
             }
             busy = false
+            busyText = ""
         }
     }
 
@@ -130,6 +142,7 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
     // ---------- APK açmak / ýapmak ----------
 
     fun load(uri: Uri) = task {
+        busyText = "APK okalýar…"
         val tmp = File(context.cacheDir, "incoming.apk")
         copyFromUri(uri, tmp)
         val list = ZipFile(tmp).use { z ->
@@ -143,11 +156,14 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
         val parsed = readInfo(source, displayName(uri) ?: "app.apk")
         mods.values.forEach { it?.delete() }
         mods.clear()
+        resetView()
+        fromInstalled = uri.scheme == "file"
         info = parsed
         originals = list
     }
 
     fun closeApk() {
+        resetView()
         mods.values.forEach { it?.delete() }
         mods.clear()
         originals = emptyList()
@@ -180,11 +196,12 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
 
     // ---------- Faýl amallary ----------
 
-    fun saveText(name: String, text: String, charset: java.nio.charset.Charset = Charsets.UTF_8) {
+    fun saveText(name: String, text: String, charset: java.nio.charset.Charset = Charsets.UTF_8): File {
         val f = temp()
         f.writeBytes(text.toByteArray(charset))
         setMod(name, f)
         toast("Saklandy")
+        return f
     }
 
     fun replaceWith(name: String, uri: Uri) = task("Faýl çalşyldy") {
@@ -249,8 +266,13 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
     fun saveApk(uri: Uri) = task("Täze APK taýýar") {
         val work = File(context.cacheDir, "work.apk")
         val result = File(context.cacheDir, "signed.apk")
-        buildApk(source, mods.toMap(), work, result)
+        busyText = "APK gurulýar we gol çekilýär…"
+        val snapshot = mods.toMap()
+        buildApk(source, snapshot, work, result)
+        busyText = "Telefona ýazylýar…"
         context.contentResolver.openOutputStream(uri, "wt")!!.use { out -> result.inputStream().use { it.copyTo(out) } }
+        savedMods = snapshot
+        output = uri
         work.delete()
         result.delete()
     }
