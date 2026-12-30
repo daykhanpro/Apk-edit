@@ -1,5 +1,8 @@
 package com.beehepbe.apkeditor
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -115,6 +118,7 @@ private fun findAll(text: String, q: String): List<Int> {
     return out
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CodeEditor(initial: String, encoding: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     var tf by remember(initial) { mutableStateOf(TextFieldValue(initial)) }
@@ -139,8 +143,10 @@ fun CodeEditor(initial: String, encoding: String, onChange: (String) -> Unit, mo
     val matches = remember(text, find) { if (find.isEmpty()) emptyList() else findAll(text, find) }
     val safeIdx = if (matches.isEmpty()) 0 else idx.coerceIn(0, matches.size - 1)
     val current = matches.getOrNull(safeIdx)
-    val transformation = remember(palette, text.length <= 150_000, find, current) {
-        Highlighter(palette, text.length <= 150_000, find, current ?: -1)
+    val wide = LocalConfiguration.current.screenHeightDp < 480
+    val shownFind = if (showFind) find else ""
+    val transformation = remember(palette, text.length <= 40_000, shownFind, current) {
+        Highlighter(palette, text.length <= 40_000, shownFind, current ?: -1)
     }
     val lineCount = remember(text) { text.count { it == '\n' } + 1 }
     val gutter = remember(lineCount) { (1..lineCount).joinToString("\n") }
@@ -297,9 +303,9 @@ fun CodeEditor(initial: String, encoding: String, onChange: (String) -> Unit, mo
                 }
             }
         }
-        Text(
+        if (!WindowInsets.isImeVisible && !wide) Text(
             "Setir ${cursorLine.first}, sütün ${cursorLine.second}  •  $lineCount setir  •  ${fmtSize(text.length.toLong())}  •  $encoding" +
-                if (text.length > 150_000) "  •  reňk öçük (uly faýl)" else "",
+                if (text.length > 40_000) "  •  reňk öçük (uly faýl)" else "",
             Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainer)
