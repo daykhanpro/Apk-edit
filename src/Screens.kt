@@ -1,5 +1,6 @@
 package com.beehepbe.apkeditor
 
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -76,23 +77,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 // ======================= Umumy bölekler =======================
-
-@Composable
-fun ProBadge() {
-    Box(
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(heroBrush())
-            .padding(horizontal = 10.dp, vertical = 4.dp)
-    ) {
-        Text(
-            "PRO MAX",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onPrimary
-        )
-    }
-}
 
 @Composable
 fun ScreenHeader(title: String, subtitle: String? = null, trailing: @Composable () -> Unit = {}) {
@@ -221,7 +205,7 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            ScreenHeader("APK Editor", "Offline • Premium") { ProBadge() }
+            ScreenHeader("APK Editor", "Offline")
         }
         if (info == null) {
             item {
@@ -235,7 +219,7 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Icon(Icons.Rounded.Android, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimary)
                         Text(
-                            "APK faýlyňy aç",
+                            "Programma aç",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
@@ -253,7 +237,7 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
                             )
                         ) {
                             Icon(Icons.Rounded.FileOpen, null, Modifier.size(20.dp))
-                            Text("  APK saýla", fontWeight = FontWeight.SemiBold)
+                            Text("  Programma saýla", fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
@@ -298,6 +282,19 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
                 }
             }
             item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onSave, Modifier.fillMaxWidth(), enabled = !s.busy) {
+                        Icon(Icons.Rounded.Save, null, Modifier.size(20.dp))
+                        Text("  Täze APK ýazdyr" + if (s.changes.isNotEmpty()) " (${s.changes.size})" else "")
+                    }
+                    OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth(), enabled = !s.busy) {
+                        Icon(Icons.Rounded.FileOpen, null, Modifier.size(20.dp))
+                        Text("  Başga programma aç")
+                    }
+                    TextButton(onClick = onClose, Modifier.fillMaxWidth()) { Text("APK-ny ýap") }
+                }
+            }
+            item {
                 val files = s.originals
                 val stats = listOf(
                     "Faýl" to "${files.size}",
@@ -310,31 +307,18 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
                     "Target SDK" to "${info.targetSdk}"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    stats.chunked(2).forEach { pair ->
+                    stats.chunked(4).forEach { pair ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             pair.forEach { (label, value) ->
                                 Panel(Modifier.weight(1f)) {
-                                    Column(Modifier.padding(14.dp)) {
-                                        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Column(Modifier.padding(8.dp)) {
+                                        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                        Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                             }
                         }
                     }
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onSave, Modifier.fillMaxWidth(), enabled = !s.busy) {
-                        Icon(Icons.Rounded.Save, null, Modifier.size(20.dp))
-                        Text("  Täze APK ýazdyr" + if (s.changes.isNotEmpty()) " (${s.changes.size})" else "")
-                    }
-                    OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth(), enabled = !s.busy) {
-                        Icon(Icons.Rounded.FileOpen, null, Modifier.size(20.dp))
-                        Text("  Başga APK aç")
-                    }
-                    TextButton(onClick = onClose, Modifier.fillMaxWidth()) { Text("APK-ny ýap") }
                 }
             }
         }
@@ -353,7 +337,10 @@ private data class Item(
 )
 
 private fun buildItems(rows: List<FileRow>, folder: String, query: String, sort: Int): List<Item> {
-    val list: List<Item> = if (query.isNotBlank()) {
+    val apks = rows.filter { it.name.endsWith(".apk", true) }
+    val list: List<Item> = if (query.isBlank() && folder == "*apk/") {
+        apks.map { Item(it.name, it.name, false, it.size, 1, it.status) }
+    } else if (query.isNotBlank()) {
         rows.filter { it.name.contains(query.trim(), true) }
             .map { Item(it.name, it.name, false, it.size, 1, it.status) }
     } else {
@@ -375,6 +362,7 @@ private fun buildItems(rows: List<FileRow>, folder: String, query: String, sort:
                 )
             }
         }
+        if (folder.isEmpty() && apks.isNotEmpty()) map["*apk/"] = Item("*apk/", "APK faýllar", true, apks.sumOf { it.size }, apks.size, Status.ORIGINAL)
         map.values.toList()
     }
     val byName = compareBy<Item>({ !it.isFolder }, { it.label.lowercase() })
@@ -385,6 +373,7 @@ private fun buildItems(rows: List<FileRow>, folder: String, query: String, sort:
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(
     s: Session,
@@ -395,12 +384,16 @@ fun FilesScreen(
     onPick: () -> Unit
 ) {
     if (!s.loaded) {
-        EmptyState(Icons.Rounded.Folder, "APK saýlanmady", "Faýllaryny görmek üçin ilki APK saýla.", "APK saýla", onPick)
+        EmptyState(Icons.Rounded.Folder, "Programma saýlanmady", "Faýllaryny görmek üçin ilki Programma saýla.", "Programma saýla", onPick)
         return
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    var sort by rememberSaveable { mutableIntStateOf(0) }
+    val query = s.query
+    val sort = s.sort
     var menu by remember { mutableStateOf(false) }
+    var marked by remember(folder) { mutableStateOf(setOf<String>()) }
+    var delAsk by remember { mutableStateOf(false) }
+    if (delAsk) Ask("Pozulsynmy?", "${marked.size} faýl", "Poz", { marked.forEach { s.delete(it) }; marked = emptySet(); delAsk = false }) { delAsk = false }
+    if (marked.isNotEmpty()) androidx.activity.compose.BackHandler { marked = emptySet() }
     val rows = s.rows
     val items = remember(rows, folder, query, sort) { buildItems(rows, folder, query, sort) }
 
@@ -413,23 +406,29 @@ fun FilesScreen(
                         listOf("Ady boýunça", "Ölçegi boýunça", "Üýtgedilenler ilki").forEachIndexed { i, t ->
                             DropdownMenuItem(
                                 text = { Text(t) },
-                                onClick = { sort = i; menu = false },
+                                onClick = { s.sort = i; menu = false },
                                 leadingIcon = if (sort == i) ({ Icon(Icons.Rounded.Check, null) }) else null
                             )
                         }
                     }
                 }
             }
+            if (marked.isNotEmpty()) Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${marked.size} saýlandy", Modifier.weight(1f))
+                TextButton(onClick = { delAsk = true }) { Text("Poz") }
+                TextButton(onClick = { marked.forEach { s.revert(it) }; marked = emptySet() }) { Text("Gaýtar") }
+                TextButton(onClick = { marked = emptySet() }) { Text("Ýatyr") }
+            }
             OutlinedTextField(
                 value = query,
-                onValueChange = { query = it },
+                onValueChange = { s.query = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp),
                 placeholder = { Text("Gözleg: .png, index, lib/") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = {
-                    if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Rounded.Close, "Arassala") }
+                    if (query.isNotEmpty()) IconButton(onClick = { s.query = "" }) { Icon(Icons.Rounded.Close, "Arassala") }
                 },
                 singleLine = true,
                 shape = MaterialTheme.shapes.large
@@ -450,7 +449,7 @@ fun FilesScreen(
                     )
                     segs.forEachIndexed { i, seg ->
                         Text("/", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        AssistChip(onClick = { setFolder(segs.take(i + 1).joinToString("/") + "/") }, label = { Text(seg) })
+                        AssistChip(onClick = { setFolder(segs.take(i + 1).joinToString("/") + "/") }, label = { Text(if (seg == "*apk") "APK faýllar" else seg) })
                     }
                 }
             }
@@ -461,18 +460,21 @@ fun FilesScreen(
             } else {
                 LazyColumn(
                     Modifier.weight(1f),
+                    state = s.scroll.getOrPut("$folder|$query|$sort") { androidx.compose.foundation.lazy.LazyListState() },
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(items, key = { it.path }) { item ->
-                        Panel(Modifier.fillMaxWidth(), onClick = {
-                            if (item.isFolder) setFolder(item.path) else onOpenFile(item.path)
-                        }) {
+                        fun toggle() { marked = if (item.path in marked) marked - item.path else marked + item.path }
+                        Panel(Modifier.fillMaxWidth().combinedClickable(
+                            onClick = { if (item.isFolder) setFolder(item.path) else if (marked.isNotEmpty()) toggle() else onOpenFile(item.path) },
+                            onLongClick = { if (!item.isFolder) toggle() }
+                        )) {
                             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                KindIcon(if (item.isFolder) item.path else item.label)
+                                if (item.path in marked) Icon(Icons.Rounded.Check, "Saýlandy", Modifier.size(42.dp)) else KindIcon(if (item.isFolder) item.path else item.label)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(
-                                        item.label,
+                                        item.label.substringAfterLast('/'),
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -480,7 +482,7 @@ fun FilesScreen(
                                         textDecoration = if (item.status == Status.DELETED) TextDecoration.LineThrough else null
                                     )
                                     Text(
-                                        if (item.isFolder) "${item.count} faýl • ${fmtSize(item.size)}" else fmtSize(item.size),
+                                        if (item.isFolder) "${item.count} faýl • ${fmtSize(item.size)}" else (if (query.isNotBlank() || folder == "*apk/") item.path.substringBeforeLast('/', "/") + " • " else "") + fmtSize(item.size),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -508,11 +510,13 @@ fun FilesScreen(
 @Composable
 fun ChangesScreen(s: Session, onOpenFile: (String) -> Unit, onSave: () -> Unit, onPick: () -> Unit) {
     if (!s.loaded) {
-        EmptyState(Icons.Rounded.Edit, "APK saýlanmady", "Üýtgeşmeleri görmek üçin ilki APK saýla.", "APK saýla", onPick)
+        EmptyState(Icons.Rounded.Edit, "Programma saýlanmady", "Üýtgeşmeleri görmek üçin ilki Programma saýla.", "Programma saýla", onPick)
         return
     }
     val changes = s.changes
     var confirm by remember { mutableStateOf(false) }
+    var undo by remember { mutableStateOf<String?>(null) }
+    undo?.let { n -> Ask("Gaýtarylsynmy?", n, "Gaýtar", { s.revert(n); undo = null }) { undo = null } }
     Column(Modifier.fillMaxSize()) {
         ScreenHeader("Üýtgeşmeler", if (changes.isEmpty()) "Heniz üýtgeşme ýok" else "${changes.size} faýl üýtgedildi")
         if (changes.isEmpty()) {
@@ -544,7 +548,7 @@ fun ChangesScreen(s: Session, onOpenFile: (String) -> Unit, onSave: () -> Unit, 
                                 )
                             }
                             StatusTag(row.status)
-                            IconButton(onClick = { s.revert(row.name) }) { Icon(Icons.Rounded.Restore, "Gaýtar") }
+                            IconButton(onClick = { undo = row.name }) { Icon(Icons.Rounded.Restore, "Gaýtar") }
                         }
                     }
                 }
@@ -598,8 +602,15 @@ fun SettingsScreen(themeMode: Int, setTheme: (Int) -> Unit) {
             Panel(Modifier.fillMaxWidth()) {
                 InfoRow(Icons.Rounded.Shield, "Doly offline", "Bu programmada INTERNET rugsady ýok. Faýllaryň hiç haçan telefonyňdan çykmaýar.")
                 InfoRow(Icons.Rounded.Save, "Gol (signature)", "Täze APK V2 + V3 gol bilen, telefonyň Android Keystore açary arkaly gol çekilýär. Gol asyl APK-nyňkydan tapawutly bolany üçin, ýazdyrylan programmany gurmazdan öň asyl nusgany öçürmeli bolup biler.")
-                InfoRow(Icons.Rounded.Info, "Wersiýa", "2.0 • Premium Pro Max Ultra")
+                InfoRow(Icons.Rounded.Info, "Wersiýa", "2.0")
             }
         }
     }
+}
+
+@Composable
+fun Ask(title: String, text: String, ok: String, onOk: () -> Unit, onNo: () -> Unit) {
+    AlertDialog(onDismissRequest = onNo, title = { Text(title) }, text = { Text(text) },
+        confirmButton = { TextButton(onClick = onOk) { Text(ok) } },
+        dismissButton = { TextButton(onClick = onNo) { Text("Ýatyr") } })
 }
