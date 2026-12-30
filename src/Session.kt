@@ -204,6 +204,13 @@ class Session(private val context: Context, private val scope: CoroutineScope) {
         return f
     }
 
+    fun saveBytes(name: String, bytes: ByteArray) {
+        val f = temp()
+        f.writeBytes(bytes)
+        setMod(name, f)
+        toast("Saklandy")
+    }
+
     fun replaceWith(name: String, uri: Uri) = task("Faýl çalşyldy") {
         val f = temp()
         copyFromUri(uri, f)
