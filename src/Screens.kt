@@ -283,7 +283,7 @@ fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Tekstler" to "resources.arsc", "Manifest" to "AndroidManifest.xml", "Suratlar (res)" to "res/", "Assets" to "assets/")
+                    listOf("Kod (smali)" to "classes.dex", "Tekstler" to "resources.arsc", "Manifest" to "AndroidManifest.xml", "Suratlar (res)" to "res/", "Assets" to "assets/")
                         .filter { t -> s.rows.any { it.name.startsWith(t.second) } }
                         .chunked(2).forEach { pair ->
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
