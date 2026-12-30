@@ -8,6 +8,8 @@ plugins {
 val gen = layout.buildDirectory.dir("gen").get().asFile.apply { mkdirs() }
 val manifest = gen.resolve("AndroidManifest.xml").apply {
     writeText("""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+<queries><intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent></queries>
 <application android:label="APK Editor Pro" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
 <activity android:name="com.beehepbe.apkeditor.MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
