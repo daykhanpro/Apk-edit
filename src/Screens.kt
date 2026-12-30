@@ -1,5 +1,8 @@
 package com.beehepbe.apkeditor
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -150,23 +153,6 @@ fun EmptyState(icon: ImageVector, title: String, text: String, action: String? =
     }
 }
 
-@Composable
-private fun InfoRow(icon: ImageVector, title: String, text: String) {
-    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-        Box(
-            Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center
-        ) { Icon(icon, null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-        Column(Modifier.padding(start = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-            Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
 fun kindStyle(name: String): Pair<ImageVector, Color> {
     val ext = name.substringAfterLast('.', "").lowercase()
     return when {
@@ -197,146 +183,54 @@ fun KindIcon(name: String, size: Int = 42) {
 // ======================= Baş sahypa =======================
 
 @Composable
-fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, onTool: (String) -> Unit) {
+private fun ToolRow(path: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        KindIcon(path, 32)
+        Text(label, Modifier.padding(start = 14.dp), style = MaterialTheme.typography.bodyLarge)
+    }
+    androidx.compose.material3.HorizontalDivider()
+}
+
+@Composable
+fun HomeScreen(s: Session, onOpen: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, onTool: (String) -> Unit, themeMode: Int, setTheme: (Int) -> Unit) {
     val info = s.info
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            ScreenHeader("APK Editor", "Offline")
+    var menu by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenHeader("APK Editor") {
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Rounded.DarkMode, "Tema") }
+                DropdownMenu(menu, { menu = false }) {
+                    listOf("Awtomatik", "Açyk", "Garaňky").forEachIndexed { i, t ->
+                        DropdownMenuItem(text = { Text(t) }, onClick = { setTheme(i); menu = false },
+                            leadingIcon = if (themeMode == i) ({ Icon(Icons.Rounded.Check, null) }) else null)
+                    }
+                }
+            }
         }
         if (info == null) {
-            item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.extraLarge)
-                        .background(heroBrush())
-                        .padding(24.dp)
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Icon(Icons.Rounded.Android, null, Modifier.size(52.dp), tint = MaterialTheme.colorScheme.onPrimary)
-                        Text(
-                            "Programma aç",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Text(
-                            "Içindäki faýllary gör, üýtget, çalyş we täze APK-ny öz gol bilen ýazdyr. Hemmesi telefonyňda, internetsiz.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.88f)
-                        )
-                        Button(
-                            onClick = onOpen,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.onPrimary,
-                                contentColor = MaterialTheme.colorScheme.primary
-                            )
-                        ) {
-                            Icon(Icons.Rounded.FileOpen, null, Modifier.size(20.dp))
-                            Text("  Programma saýla", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+            EmptyState(Icons.Rounded.Android, "Programma açylmady", "Üýtgetmek üçin gurlan programmany saýla.", "Programma saýla", onOpen)
+            return@Column
+        }
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            val icon = info.icon
+            if (icon != null) Image(icon.asImageBitmap(), null, Modifier.size(48.dp))
+            else Icon(Icons.Rounded.Android, null, Modifier.size(48.dp))
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(info.label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(info.packageName, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("v${info.versionName} • ${fmtSize(info.fileSize)} • SDK ${info.minSdk}–${info.targetSdk}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            item {
-                Panel(Modifier.fillMaxWidth()) {
-                    InfoRow(Icons.Rounded.Code, "Kod redaktor", "HTML, JS, CSS, JSON, XML faýllary ýerinde üýtget. Gözle we çalyş bar.")
-                    InfoRow(Icons.Rounded.Visibility, "AndroidManifest görkeziji", "Binary XML-i okalýan görnüşe öwürýär.")
-                    InfoRow(Icons.Rounded.Image, "Surat we ses", "Suratlary gör, sesleri diňle, ikisini hem çalyş.")
-                    InfoRow(Icons.Rounded.Shield, "Offline we howpsuz", "Internet rugsady ýok. Täze APK telefonyň öz açary bilen gol çekilýär.")
-                }
-            }
-        } else {
-            item {
-                Panel(Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (info.icon != null) {
-                            Image(
-                                info.icon.asImageBitmap(), null,
-                                Modifier
-                                    .size(68.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                            )
-                        } else {
-                            Box(
-                                Modifier
-                                    .size(68.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(MaterialTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center
-                            ) { Icon(Icons.Rounded.Android, null, Modifier.size(36.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer) }
-                        }
-                        Column(Modifier.padding(start = 14.dp)) {
-                            Text(info.label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(info.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Tag("v${info.versionName}")
-                                Tag(fmtSize(info.fileSize), MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
-                            }
-                        }
-                    }
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Kod (smali)" to "classes.dex", "Tekstler" to "resources.arsc", "Manifest" to "AndroidManifest.xml", "Suratlar (res)" to "res/", "Assets" to "assets/")
-                        .filter { t -> s.rows.any { it.name.startsWith(t.second) } }
-                        .chunked(2).forEach { pair ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                pair.forEach { (label, path) -> Panel(Modifier.weight(1f), onClick = { onTool(path) }) {
-                                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        KindIcon(path, 36)
-                                        Text(label, Modifier.padding(start = 10.dp), maxLines = 1)
-                                    }
-                                } }
-                            }
-                        }
-                }
-            }
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = onSave, Modifier.fillMaxWidth(), enabled = !s.busy) {
-                        Icon(Icons.Rounded.Save, null, Modifier.size(20.dp))
-                        Text("  Täze APK ýazdyr" + if (s.changes.isNotEmpty()) " (${s.changes.size})" else "")
-                    }
-                    OutlinedButton(onClick = onOpen, Modifier.fillMaxWidth(), enabled = !s.busy) {
-                        Icon(Icons.Rounded.FileOpen, null, Modifier.size(20.dp))
-                        Text("  Başga programma aç")
-                    }
-                    TextButton(onClick = onClose, Modifier.fillMaxWidth()) { Text("APK-ny ýap") }
-                }
-            }
-            item {
-                val files = s.originals
-                val stats = listOf(
-                    "Faýl" to "${files.size}",
-                    "DEX" to "${files.count { it.name.endsWith(".dex") && '/' !in it.name }}",
-                    "Kitaphana (.so)" to "${files.count { it.name.startsWith("lib/") }}",
-                    "Assets" to "${files.count { it.name.startsWith("assets/") }}",
-                    "Resurs" to "${files.count { it.name.startsWith("res/") }}",
-                    "Rugsat" to "${info.permissions}",
-                    "Min SDK" to "${info.minSdk}",
-                    "Target SDK" to "${info.targetSdk}"
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    stats.chunked(4).forEach { pair ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            pair.forEach { (label, value) ->
-                                Panel(Modifier.weight(1f)) {
-                                    Column(Modifier.padding(8.dp)) {
-                                        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                                        Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        }
+        androidx.compose.material3.HorizontalDivider()
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            listOf("classes.dex" to "Kod (smali)", "resources.arsc" to "Tekstler", "AndroidManifest.xml" to "Manifest", "res/" to "Resurslar", "assets/" to "Assets")
+                .filter { t -> s.rows.any { it.name.startsWith(t.first) } }
+                .forEach { (path, label) -> ToolRow(path, label) { onTool(path) } }
+        }
+        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onClose) { Text("Ýap") }
+            OutlinedButton(onClick = onOpen) { Text("Başga") }
+            Button(onClick = onSave, Modifier.weight(1f), enabled = !s.busy) { Text("APK ýazdyr") }
         }
     }
 }
@@ -403,6 +297,10 @@ fun FilesScreen(
         EmptyState(Icons.Rounded.Folder, "Programma saýlanmady", "Faýllaryny görmek üçin ilki Programma saýla.", "Programma saýla", onPick)
         return
     }
+    var exportName by remember { mutableStateOf<String?>(null) }
+    val exporter = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri -> val n = exportName; if (uri != null && n != null) s.export(uri, n) }
     val query = s.query
     val sort = s.sort
     var menu by remember { mutableStateOf(false) }
@@ -477,17 +375,16 @@ fun FilesScreen(
                 LazyColumn(
                     Modifier.weight(1f),
                     state = s.scroll.getOrPut("$folder|$query|$sort") { androidx.compose.foundation.lazy.LazyListState() },
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
                     items(items, key = { it.path }) { item ->
                         fun toggle() { marked = if (item.path in marked) marked - item.path else marked + item.path }
-                        Panel(Modifier.fillMaxWidth().combinedClickable(
+                        Box(Modifier.fillMaxWidth().combinedClickable(
                             onClick = { if (item.isFolder) setFolder(item.path) else if (marked.isNotEmpty()) toggle() else onOpenFile(item.path) },
                             onLongClick = { if (!item.isFolder) toggle() }
                         )) {
-                            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (item.path in marked) Icon(Icons.Rounded.Check, "Saýlandy", Modifier.size(42.dp)) else KindIcon(if (item.isFolder) item.path else item.label)
+                            Row(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (item.path in marked) Icon(Icons.Rounded.Check, "Saýlandy", Modifier.size(42.dp)) else KindIcon(if (item.isFolder) item.path else item.label, 34)
                                 Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                     Text(
                                         item.label.substringAfterLast('/'),
@@ -504,6 +401,10 @@ fun FilesScreen(
                                     )
                                 }
                                 if (!item.isFolder || item.status != Status.ORIGINAL) StatusTag(item.status)
+                                if (!item.isFolder && item.status != Status.DELETED) IconButton(onClick = {
+                                    exportName = item.path
+                                    exporter.launch(item.path.substringAfterLast('/'))
+                                }) { Icon(Icons.Rounded.Download, "Telefona al") }
                             }
                         }
                     }
@@ -586,41 +487,6 @@ fun ChangesScreen(s: Session, onOpenFile: (String) -> Unit, onSave: () -> Unit, 
             confirmButton = { TextButton(onClick = { s.revertAll(); confirm = false }) { Text("Gaýtar") } },
             dismissButton = { TextButton(onClick = { confirm = false }) { Text("Ýok") } }
         )
-    }
-}
-
-// ======================= Sazlamalar =======================
-
-@Composable
-fun SettingsScreen(themeMode: Int, setTheme: (Int) -> Unit) {
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item { ScreenHeader("Sazlamalar") }
-        item {
-            Panel(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.DarkMode, null, tint = MaterialTheme.colorScheme.primary)
-                        Text("  Tema", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("Awtomatik", "Açyk", "Garaňky").forEachIndexed { i, t ->
-                            FilterChip(selected = themeMode == i, onClick = { setTheme(i) }, label = { Text(t) })
-                        }
-                    }
-                }
-            }
-        }
-        item {
-            Panel(Modifier.fillMaxWidth()) {
-                InfoRow(Icons.Rounded.Shield, "Doly offline", "Bu programmada INTERNET rugsady ýok. Faýllaryň hiç haçan telefonyňdan çykmaýar.")
-                InfoRow(Icons.Rounded.Save, "Gol (signature)", "Täze APK V2 + V3 gol bilen, telefonyň Android Keystore açary arkaly gol çekilýär. Gol asyl APK-nyňkydan tapawutly bolany üçin, ýazdyrylan programmany gurmazdan öň asyl nusgany öçürmeli bolup biler.")
-                InfoRow(Icons.Rounded.Info, "Wersiýa", "2.0")
-            }
-        }
     }
 }
 
