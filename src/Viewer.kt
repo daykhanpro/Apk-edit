@@ -1,5 +1,20 @@
 package com.beehepbe.apkeditor
 
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlinx.coroutines.delay
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.material3.Slider
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
@@ -143,11 +158,11 @@ private fun RowScope.ActionItem(icon: ImageVector, label: String, enabled: Boole
         Modifier
             .weight(1f)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(vertical = 10.dp),
+            .padding(vertical = if (LocalConfiguration.current.screenHeightDp < 480) 4.dp else 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(icon, label, tint = tint)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        if (LocalConfiguration.current.screenHeightDp >= 480) Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
     }
 }
 
@@ -162,20 +177,42 @@ private fun CodeViewer(text: String, note: String?) {
                 color = MaterialTheme.colorScheme.tertiary
             )
         }
+        var q by remember { mutableStateOf("") }
+        var n by remember(q) { mutableStateOf(0) }
+        var font by remember { mutableStateOf(12) }
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        val v = rememberScrollState()
+        val h = rememberScrollState()
+        val hits = remember(text, q) {
+            if (q.isEmpty()) emptyList() else generateSequence(text.indexOf(q, 0, true)) { text.indexOf(q, it + q.length, true) }
+                .takeWhile { it >= 0 }.take(1000).toList()
+        }
+        val mark = MaterialTheme.colorScheme.tertiaryContainer
+        val shown = remember(text, hits, mark) {
+            AnnotatedString.Builder(text).apply { hits.forEach { addStyle(SpanStyle(background = mark), it, it + q.length) } }.toAnnotatedString()
+        }
+        LaunchedEffect(hits, n) {
+            val l = layout ?: return@LaunchedEffect
+            val at = hits.getOrNull(n) ?: return@LaunchedEffect
+            v.animateScrollTo(l.getLineTop(l.getLineForOffset(at)).toInt())
+            h.animateScrollTo(l.getHorizontalPosition(at, true).toInt())
+        }
+        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(q, { q = it }, Modifier.weight(1f), singleLine = true, label = { Text("Gözle") })
+            TextButton(enabled = hits.isNotEmpty(), onClick = { n = (n - 1 + hits.size) % hits.size }) { Text("↑") }
+            TextButton(enabled = hits.isNotEmpty(), onClick = { n = (n + 1) % hits.size }) { Text(if (hits.isEmpty()) "0" else "${n + 1}/${hits.size} ↓") }
+            TextButton(onClick = { if (font > 8) font-- }) { Text("A−") }
+            TextButton(onClick = { if (font < 24) font++ }) { Text("A+") }
+        }
         SelectionContainer(Modifier.weight(1f)) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            ) {
-                Text(text, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 17.sp))
+            Box(Modifier.fillMaxSize().verticalScroll(v).horizontalScroll(h).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(shown, style = TextStyle(fontFamily = FontFamily.Monospace, fontSize = font.sp, lineHeight = (font * 1.4f).sp), onTextLayout = { layout = it })
             }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -186,14 +223,25 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     val size = row?.size ?: 0L
     val file = s.mods[name]
 
-    var content by remember(name, file, deleted) { mutableStateOf<Content>(Content.Loading) }
+    var ownSaved by remember(name) { mutableStateOf<File?>(null) }
+    var content by remember(name) { mutableStateOf<Content>(Content.Loading) }
     LaunchedEffect(name, file, deleted) {
+        if (file != null && file == ownSaved) return@LaunchedEffect
+        content = Content.Loading
         content = if (deleted) Content.Deleted else loadContent(s, name, size)
     }
 
     val original = (content as? Content.Text)?.value
     var text by remember(original) { mutableStateOf(original ?: "") }
-    val dirty = original != null && text != original
+    var savedText by remember(original) { mutableStateOf(original) }
+    val dirty = original != null && text != savedText
+    fun save() {
+        ownSaved = s.saveText(name, text, if ((content as? Content.Text)?.latin1 == true) Charsets.ISO_8859_1 else Charsets.UTF_8)
+        savedText = text
+    }
+    var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun safe(a: () -> Unit) { if (dirty) pending = a else a() }
+    var ask by remember { mutableStateOf<String?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember(name) { mutableStateOf(name) }
@@ -231,7 +279,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                     )
                 }
                 if (content is Content.Text) {
-                    Button(onClick = { s.saveText(name, text, if ((content as? Content.Text)?.latin1 == true) Charsets.ISO_8859_1 else Charsets.UTF_8) }, enabled = dirty) { Text("Sakla") }
+                    Button(onClick = { save() }, enabled = dirty) { Text("Sakla") }
                     Box(Modifier.size(6.dp))
                 }
             }
@@ -250,54 +298,66 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                     is Content.Xml -> CodeViewer(c.value, "Binary XML okalýan görnüşe öwrüldi • diňe okamak")
                     is Content.Hex -> CodeViewer(c.value.ifEmpty { "—" }, (c.note ?: "Binary faýl") + " • diňe okamak")
                     is Content.Img -> Column(Modifier.fillMaxSize().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Image(c.bitmap.asImageBitmap(), name, Modifier.weight(1f).fillMaxWidth(), contentScale = ContentScale.Fit)
+                        var zoom by remember { mutableStateOf(1f) }
+                        var move by remember { mutableStateOf(Offset.Zero) }
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().pointerInput(Unit) {
+                            detectTransformGestures { _, pan, z, _ ->
+                                zoom = (zoom * z).coerceIn(1f, 8f)
+                                move = if (zoom == 1f) Offset.Zero else move + pan
+                            }
+                        }) {
+                            Image(c.bitmap.asImageBitmap(), name, Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = move.x, translationY = move.y), contentScale = ContentScale.Fit)
+                        }
                         Text("${c.w} × ${c.h}", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Content.Audio -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                        FilledIconButton(
-                            onClick = {
-                                if (playing) {
-                                    try { player.reset() } catch (e: Exception) { }
-                                    playing = false
-                                } else scope.launch {
-                                    try {
-                                        val ext = name.substringAfterLast('.', "mp3")
-                                        val temp = withContext(Dispatchers.IO) {
-                                            File(context.cacheDir, "play.$ext").also { f ->
-                                                s.open(name).use { i -> f.outputStream().use { i.copyTo(it) } }
-                                            }
-                                        }
-                                        player.reset()
-                                        player.setDataSource(temp.path)
-                                        player.prepare()
-                                        player.setOnCompletionListener { playing = false }
-                                        player.start()
-                                        playing = true
-                                    } catch (e: Exception) {
-                                        s.toast("Ýalňyşlyk: ${e.message}")
-                                    }
+                        var ready by remember(name, file) { mutableStateOf(false) }
+                        var pos by remember(name, file) { mutableStateOf(0f) }
+                        LaunchedEffect(name, file) {
+                            player.reset(); playing = false
+                            try {
+                                val temp = withContext(Dispatchers.IO) {
+                                    File(context.cacheDir, "play").also { f -> s.open(name).use { i -> f.outputStream().use { i.copyTo(it) } } }
                                 }
-                            },
-                            Modifier.size(84.dp)
-                        ) { Icon(if (playing) Icons.Rounded.Stop else Icons.Rounded.PlayArrow, "Diňle", Modifier.size(44.dp)) }
-                        Text(if (playing) "Çalynýar…" else "Diňlemek üçin bas", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                player.setDataSource(temp.path)
+                                player.prepare()
+                                player.setOnCompletionListener { playing = false }
+                                ready = true
+                            } catch (e: Exception) { s.toast("Ýalňyşlyk: ${e.message}") }
+                        }
+                        LaunchedEffect(playing) { while (playing) { pos = player.currentPosition.toFloat(); delay(300) } }
+                        FilledIconButton(enabled = ready, onClick = {
+                            if (playing) player.pause() else player.start()
+                            playing = !playing
+                        }, modifier = Modifier.size(84.dp)) {
+                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Diňle", Modifier.size(44.dp))
+                        }
+                        val len = if (ready) player.duration.coerceAtLeast(1) else 1
+                        Slider(pos, { pos = it; if (ready) player.seekTo(it.toInt()) }, Modifier.padding(horizontal = 24.dp), valueRange = 0f..len.toFloat())
+                        fun time(ms: Int) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+                        Text("${time(pos.toInt())} / ${time(if (ready) len else 0)}")
                     }
                 }
             }
 
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
-                ActionItem(Icons.Rounded.Download, "Çykar", !deleted) { export.launch(name.substringAfterLast('/')) }
-                ActionItem(Icons.Rounded.SwapHoriz, "Çalyş", !deleted) { replace.launch(arrayOf("*/*")) }
-                ActionItem(Icons.Rounded.DriveFileRenameOutline, "At", !deleted) { renameText = name; showRename = true }
+            if (!WindowInsets.isImeVisible) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
+                ActionItem(Icons.Rounded.Download, "Çykar", !deleted) { safe { export.launch(name.substringAfterLast('/')) } }
+                ActionItem(Icons.Rounded.SwapHoriz, "Çalyş", !deleted) { safe { replace.launch(arrayOf("*/*")) } }
+                ActionItem(Icons.Rounded.DriveFileRenameOutline, "Ady", !deleted) { safe { renameText = name; showRename = true } }
                 if (row?.status == Status.MODIFIED || deleted) {
-                    ActionItem(Icons.Rounded.Restore, if (deleted) "Dikelt" else "Gaýtar") { s.revert(name) }
+                    ActionItem(Icons.Rounded.Restore, if (deleted) "Dikelt" else "Gaýtar") { if (deleted) s.revert(name) else ask = "Gaýtar" }
                 }
-                if (!deleted) ActionItem(Icons.Rounded.Delete, "Poz") { s.delete(name) }
+                if (!deleted) ActionItem(Icons.Rounded.Delete, "Poz") { ask = "Poz" }
             }
         }
     }
 
+    pending?.let { a ->
+        Ask("Saklanmadyk tekst bar", "Dowam etmezden öň saklanar.", "Sakla we dowam et", { save(); pending = null; a() }) { pending = null }
+    }
+    ask?.let { what ->
+        Ask("$what?", name, what, { ask = null; if (what == "Poz") s.delete(name) else s.revert(name) }) { ask = null }
+    }
     if (confirmDiscard) {
         AlertDialog(
             onDismissRequest = { confirmDiscard = false },
