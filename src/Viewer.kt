@@ -243,6 +243,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     fun safe(a: () -> Unit) { if (dirty) pending = a else a() }
     var ask by remember { mutableStateOf<String?>(null) }
     var editStrings by remember { mutableStateOf(false) }
+    var editSmali by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     var showRename by remember { mutableStateOf(false) }
     var renameText by remember(name) { mutableStateOf(name) }
@@ -280,6 +281,7 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
                     )
                 }
                 if (content is Content.Xml || name.endsWith(".arsc")) Button(onClick = { editStrings = true }, enabled = !deleted) { Text("Tekstler") }
+                if (name.endsWith(".dex")) Button(onClick = { editSmali = true }, enabled = !deleted) { Text("Smali") }
                 if (content is Content.Text) {
                     Button(onClick = { save() }, enabled = dirty) { Text("Sakla") }
                     Box(Modifier.size(6.dp))
@@ -355,6 +357,8 @@ fun FileViewer(s: Session, name: String, onRenamed: (String) -> Unit, onClose: (
     }
 
     if (editStrings) StringsScreen(s, name) { editStrings = false }
+
+    if (editSmali) SmaliScreen(s, name) { editSmali = false }
 
     pending?.let { a ->
         Ask("Saklanmadyk tekst bar", "Dowam etmezden öň saklanar.", "Sakla we dowam et", { save(); pending = null; a() }) { pending = null }
