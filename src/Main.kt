@@ -98,6 +98,7 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
     var pendingAdd by remember { mutableStateOf<Uri?>(null) }
     var addPath by remember { mutableStateOf("") }
 
+    var strings by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     val saveApk = rememberLauncherForActivityResult(CreateDocument("application/vnd.android.package-archive")) { uri ->
         if (uri != null) s.saveApk(uri)
@@ -163,7 +164,11 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
-                    0 -> HomeScreen(s, onOpen = { guarded { openPicker() } }, onSave = { save() }, onClose = {
+                    0 -> HomeScreen(s, onTool = { p ->
+                        if (p.endsWith("/")) { folder = p; tab = 1 }
+                        else if (p.endsWith(".arsc")) strings = p
+                        else selected = p
+                    }, onOpen = { guarded { openPicker() } }, onSave = { save() }, onClose = {
                         guarded { s.closeApk(); folder = ""; selected = null }
                     })
                     1 -> FilesScreen(
@@ -181,6 +186,8 @@ fun App(themeMode: Int, setTheme: (Int) -> Unit) {
         selected?.let { name ->
             FileViewer(s, name, onRenamed = { selected = it }, onClose = { selected = null })
         }
+
+        strings?.let { n -> StringsScreen(s, n) { strings = null } }
 
         if (picking) {
             AppPicker(onPick = { path ->
